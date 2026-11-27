@@ -484,7 +484,9 @@ await check("§4", "blob_prefix is runs/<run_id>/<question_id>", async () => {
     : ["PASS", `${forecasts.length} rows`];
 });
 
-const FILES = ["forecast.json", "research.md.gz", "runs.md.gz", "audit.md.gz", "evolution.md.gz", "trace.tar.gz"];
+// trace.tar.gz is the pre-2026-11-27 trace, kept in the count until the
+// bot's cleanup deletes it; trace.tar.xz should then read N/N on its own.
+const FILES = ["forecast.json", "research.md.gz", "runs.md.gz", "audit.md.gz", "evolution.md.gz", "trace.tar.xz", "trace.tar.gz"];
 
 await check("§4", "every row's files exist (rows written after uploads)", async () => {
   const presence: Record<string, number> = Object.fromEntries(FILES.map((f) => [f, 0]));

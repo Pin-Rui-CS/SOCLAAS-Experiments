@@ -12,11 +12,12 @@ const ENTRIES: { key: string; label: string; hint?: string }[] = [
   { key: "evolution", label: "evolution.md" },
   { key: "audit", label: "audit.md", hint: "tokens, cost, sources" },
   { key: "diagnostics", label: "diagnostics.md", hint: "post-run checks, if diagnosed" },
-  { key: "trace", label: "trace.tar.gz", hint: "every scrape and prompt" },
+  // Labelled from the listing once it arrives: older runs may still have .gz.
+  { key: "trace", label: "trace.tar.xz", hint: "every scrape and prompt" },
   { key: "brief", label: "Brief for another AI (.md)", hint: "the whole forecast in one file" },
 ];
 
-type Listing = { prefix: string; files: Record<string, number | null> };
+type Listing = { prefix: string; traceName?: string | null; files: Record<string, number | null> };
 
 export function downloadHref(runId: string, questionId: number, file: string) {
   return `/api/projects/library?view=download&run=${encodeURIComponent(runId)}&q=${questionId}&file=${file}`;
@@ -103,7 +104,9 @@ export function DownloadMenu({ runId, questionId }: { runId: string; questionId:
                 ) : (
                   <a role="menuitem" className="lib-menu-item" href={downloadHref(runId, questionId, key)} download onClick={() => setOpen(false)} style={item}>
                     <span style={{ minWidth: 0 }}>
-                      <span style={{ fontWeight: key === "all" ? 600 : 450 }}>{label}</span>
+                      <span style={{ fontWeight: key === "all" ? 600 : 450 }}>
+                        {key === "trace" && listing?.traceName ? listing.traceName : label}
+                      </span>
                       {hint && <span style={{ display: "block", fontSize: 11.5, color: "var(--text-faint)" }}>{hint}</span>}
                     </span>
                     <span style={{ fontSize: 11.5, color: "var(--text-muted)", flexShrink: 0 }}>{listing ? size(bytes) : "…"}</span>

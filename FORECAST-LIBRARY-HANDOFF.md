@@ -168,7 +168,16 @@ and `extra.ensemble` = `[opus-5.5, gpt-5.6-sol, qwen3.8:27b, qwen3.8:27b]`. Zip 
 | `runs.md.gz` | gzip — the forecaster prompt and every run's full reasoning |
 | `audit.md.gz` | gzip — token/cost table, timings |
 | `evolution.md.gz` | gzip — how the forecast changed across runs |
-| `trace.tar.gz` | gzip tarball of `trace/` — every scrape, prompt and intermediate artifact |
+| `trace.tar.xz` | xz tarball of `trace/` — every scrape, prompt and intermediate artifact. Runs published before 2026-11-27 have `trace.tar.gz` until the cleanup replaces it; read whichever exists. |
+
+Browsers' `DecompressionStream` and Node's `zlib` cannot read xz. This repo only passes the
+tarball through as a download and never unpacks it; anything that needs a trace's contents should
+read the per-step files at `<blob_prefix>/steps/<file>.gz` instead.
+
+Separately, `runs/<run_id>/run.log.gz` (one per run, not per question) is trimmed since
+2026-11-27: text already saved in the research, runs or trace files is replaced by a line
+`[N lines omitted: saved in this run's research, runs or trace files]`. This repo does not read
+run logs. Ignore any `run.log.trimmed.gz`: it is a temporary file the cleanup removes.
 
 Any of these may be **absent** (an abstained or failed question may not write them all), so
 treat a 404 as "not produced", not as an error. Files are uploaded *before* rows are written, so

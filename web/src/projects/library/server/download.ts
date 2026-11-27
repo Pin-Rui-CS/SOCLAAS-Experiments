@@ -3,7 +3,8 @@
  *
  * The markdown files are stored gzipped (handoff §4) and handed out
  * DECOMPRESSED, since the point is to open or paste them elsewhere.
- * `trace.tar.gz` goes out byte for byte — it is already an archive.
+ * The trace tarball goes out byte for byte — it is already an archive, and
+ * is never unpacked here, so its compression does not matter to this code.
  * `brief.md` is the Discuss chat's context pack: the whole forecast in one
  * self-contained document, the handiest thing to give another AI.
  *
@@ -29,7 +30,7 @@ const FILENAMES: Record<(typeof DOWNLOADS)[number], string> = {
   evolution: "evolution.md",
   audit: "audit.md",
   diagnostics: "diagnostics.md",
-  trace: "trace.tar.gz",
+  trace: "trace.tar.xz", // or trace.tar.gz for an older run: see TRACE_NAMES
 };
 
 const TYPES: Record<(typeof DOWNLOADS)[number], string> = {
@@ -40,10 +41,27 @@ const TYPES: Record<(typeof DOWNLOADS)[number], string> = {
   evolution: "text/markdown; charset=utf-8",
   audit: "text/markdown; charset=utf-8",
   diagnostics: "text/markdown; charset=utf-8",
-  trace: "application/gzip",
+  trace: "application/x-xz",
 };
 
-type Loaded = { prefix: string; files: Partial<Record<(typeof DOWNLOADS)[number], Uint8Array>> };
+/*
+ * The trace tarball, newest encoding first. Runs from 2026-11-27 on store
+ * trace.tar.xz; older runs got an .xz copy beside their .gz, and a cleanup
+ * deletes the .gz files. The .gz fallback covers a run the backfill missed,
+ * and can go once the cleanup has run.
+ */
+const TRACE_NAMES = [
+  { name: "trace.tar.xz", type: "application/x-xz" },
+  { name: "trace.tar.gz", type: "application/gzip" },
+] as const;
+type TraceName = (typeof TRACE_NAMES)[number];
+
+type Loaded = {
+  prefix: string;
+  files: Partial<Record<(typeof DOWNLOADS)[number], Uint8Array>>;
+  /** Which trace object was found, so the download keeps its real extension. */
+  trace?: TraceName;
+};
 
 const encode = (text: string) => new TextEncoder().encode(text);
 
@@ -70,11 +88,18 @@ async function load(db: Supabase, runId: string, questionId: string, only?: (typ
     });
     if (rows[0]) files.forecast = encode(JSON.stringify(rows[0].raw, null, 2) + "\n");
   }
+  let trace: TraceName | undefined;
   if (want("trace")) {
-    const bytes = await db.download(`runs/${runId}/${questionId}/trace.tar.gz`);
-    if (bytes) files.trace = bytes;
+    for (const candidate of TRACE_NAMES) {
+      const bytes = await db.download(`runs/${runId}/${questionId}/${candidate.name}`);
+      if (bytes) {
+        files.trace = bytes;
+        trace = candidate;
+        break;
+      }
+    }
   }
-  return { prefix: prefixFor(questionId, ctx.detail.runAt, runId), files };
+  return { prefix: prefixFor(questionId, ctx.detail.runAt, runId), files, trace };
 }
 
 function attachment(body: Uint8Array, filename: string, type: string): Response {
@@ -90,14 +115,17 @@ function attachment(body: Uint8Array, filename: string, type: string): Response 
 
 export async function download(db: Supabase, runId: string, questionId: string, key: DownloadKey): Promise<Response> {
   if (key !== "all") {
-    const { prefix, files } = await load(db, runId, questionId, key);
+    const { prefix, files, trace } = await load(db, runId, questionId, key);
     const body = files[key];
     if (!body) return Response.json({ error: `${FILENAMES[key]} was not produced for this run` }, { status: 404 });
-    return attachment(body, `${prefix}_${FILENAMES[key]}`, TYPES[key]);
+    const name = key === "trace" && trace ? trace.name : FILENAMES[key];
+    const type = key === "trace" && trace ? trace.type : TYPES[key];
+    return attachment(body, `${prefix}_${name}`, type);
   }
 
-  const { prefix, files } = await load(db, runId, questionId);
-  const entries = DOWNLOADS.filter((k) => files[k]).map((k) => ({ name: `${prefix}/${FILENAMES[k]}`, data: files[k]! }));
+  const { prefix, files, trace } = await load(db, runId, questionId);
+  const nameOf = (k: (typeof DOWNLOADS)[number]) => (k === "trace" && trace ? trace.name : FILENAMES[k]);
+  const entries = DOWNLOADS.filter((k) => files[k]).map((k) => ({ name: `${prefix}/${nameOf(k)}`, data: files[k]! }));
   const total = entries.reduce((n, e) => n + e.data.length, 0);
   if (total > ZIP_LIMIT) {
     return Response.json(
@@ -115,12 +143,14 @@ export async function listDownloads(db: Supabase, runId: string, questionId: str
     db.list(`runs/${runId}/${questionId}/`),
     db.select<{ raw: unknown }>("forecasts", { select: "raw", run_id: `eq.${runId}`, question_id: `eq.${questionId}` }),
   ]);
-  const traceEntry = listing.find((o) => o.name === "trace.tar.gz");
+  const traceEntry = TRACE_NAMES.map(({ name }) => listing.find((o) => o.name === name)).find(Boolean);
   const traceSize = Number((traceEntry?.metadata as { size?: number } | null)?.size ?? 0);
   const size = (text: string | null) => (text == null ? null : new TextEncoder().encode(text).length);
 
   return {
     prefix: prefixFor(questionId, ctx.detail.runAt, runId),
+    /** The trace object's real name, for the menu label; null when there is none. */
+    traceName: traceEntry?.name ?? null,
     files: {
       brief: size(ctx.markdown + "\n"),
       // Pretty-printed, as the download serves it.

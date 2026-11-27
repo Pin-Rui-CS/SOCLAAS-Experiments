@@ -2,7 +2,7 @@
  * A minimal ZIP writer: stored (uncompressed) entries, UTF-8 names, one pass.
  *
  * Enough for bundling one question's files, which total well under a megabyte
- * — compression would save little, and `trace.tar.gz` is already compressed.
+ * — compression would save little, and the trace tarball is already compressed.
  * Written out rather than pulling in a dependency for ~80 lines of format.
  * Layout per APPNOTE 6.3: local headers + data, then the central directory,
  * then the end-of-central-directory record. No ZIP64, so under 4GB only.
