@@ -64,7 +64,8 @@ function LoginForm() {
       >
         <h1 style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>SoCLaaS Experiments</h1>
         <p style={{ color: "var(--text-muted)", fontSize: 13, marginTop: 6 }}>
-          This site spends a personal API quota, so it is password protected.
+          The Forecast Library is open to read. Everything that spends a personal
+          API quota — the chats, downloads — needs the password.
         </p>
 
         <label

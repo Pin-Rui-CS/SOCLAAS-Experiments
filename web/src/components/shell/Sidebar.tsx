@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { projects, type ProjectStatus } from "@/projects/registry";
+import { useSignedIn } from "@/lib/session-context";
 
 const GROUPS: { status: ProjectStatus; label: string }[] = [
   { status: "live", label: "Projects" },
@@ -26,6 +27,7 @@ export function SidebarContent({
   onCollapse?: () => void;
 }) {
   const pathname = usePathname();
+  const signedIn = useSignedIn();
 
   return (
     <nav
@@ -169,8 +171,19 @@ export function SidebarContent({
           alignItems: "center",
         }}
       >
-        <BudgetChip />
-        <LogoutButton />
+        {/* Visitors without the password cannot spend anything, so the
+          * allowance is none of their business; they get a way in instead. */}
+        {signedIn ? (
+          <>
+            <BudgetChip />
+            <LogoutButton />
+          </>
+        ) : (
+          <>
+            <span>Viewing read-only</span>
+            <SignInLink />
+          </>
+        )}
       </div>
     </nav>
   );
@@ -447,6 +460,18 @@ function BudgetChip() {
         ? `${search.provider} ${search.used} used`
         : `${search.provider} ${left} left`}
     </span>
+  );
+}
+
+function SignInLink() {
+  const pathname = usePathname();
+  return (
+    <Link
+      href={pathname === "/" ? "/login" : `/login?next=${encodeURIComponent(pathname)}`}
+      style={{ color: "var(--text-faint)", textDecoration: "underline", fontSize: 12 }}
+    >
+      Sign in
+    </Link>
   );
 }
 

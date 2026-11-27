@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useSignedIn } from "@/lib/session-context";
 import { fileUrl, getJson, keyOf, typeLabel } from "./api";
 import { buildPipelineGraph, type SelectionTarget } from "./pipeline";
 import { useCompetitions } from "./useCompetitions";
@@ -45,6 +46,7 @@ export default function LibraryView() {
     }
   });
   const [chatOpen, setChatOpen] = useState(false);
+  const signedIn = useSignedIn();
 
   const { items, pending, failed } = useCompetitions(rawItems);
 
@@ -122,7 +124,7 @@ export default function LibraryView() {
       </main>
 
       {/* Slide-over Discuss Drawer (occupies zero permanent width) */}
-      {current && chatOpen && (
+      {current && chatOpen && signedIn && (
         <>
           <div className="lib-chat-backdrop" onClick={() => setChatOpen(false)} />
           <aside className="lib-chat" aria-label="Discuss this forecast">
@@ -251,6 +253,8 @@ function ForecastWorkspace({
   const [error, setError] = useState<string | null>(null);
   const [inspector, setInspector] = useState<SelectionTarget | null>(null);
   const [copiedPost, setCopiedPost] = useState(false);
+  // Download and Discuss need the password; the server refuses them otherwise.
+  const signedIn = useSignedIn();
 
   // Hydrate structured detail immediately, plus research sections & optional lineage in parallel
   useEffect(() => {
@@ -385,8 +389,8 @@ function ForecastWorkspace({
                 GitHub ↗
               </a>
             )}
-            <DownloadMenu runId={item.runId} questionId={item.questionId} />
-            <button
+            {signedIn && <DownloadMenu runId={item.runId} questionId={item.questionId} />}
+            {signedIn && <button
               type="button"
               onClick={onToggleChat}
               aria-pressed={chatOpen}
@@ -402,7 +406,7 @@ function ForecastWorkspace({
               }}
             >
               Discuss
-            </button>
+            </button>}
           </span>
         </div>
       </header>

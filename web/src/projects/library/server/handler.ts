@@ -4,6 +4,7 @@ import { getDiagnostics, getFile, getForecast, getLineage, getLive, getStepFile,
 import type { FileKey } from "../types.ts";
 import { DOWNLOADS, download, listDownloads, type DownloadKey } from "./download.ts";
 import { chat } from "./chat.ts";
+import { isSignedIn } from "@/lib/session";
 
 /**
  * The forecast library reader's one endpoint. Read-only, GET, dispatched on
@@ -21,6 +22,12 @@ import { chat } from "./chat.ts";
  *   ?view=download&run=…&q=…&file=brief|forecast|research|runs|evolution|audit|trace|all
  *
  * POST is the Discuss chat (chat.ts): a streamed conversation about one forecast.
+ *
+ * Who may call what. The site's proxy lets visitors without the password make
+ * GETs here so they can browse forecasts. Downloads and the chat are NOT for
+ * them: downloads hand out the files wholesale, and the chat spends the
+ * gateway quota. Both check the session here, not just in the proxy, so a
+ * future change to the proxy cannot silently open them.
  *
  * Credentials are this project's own and server-side only. The site signs in
  * to Supabase as the library's owner — FORECAST-LIBRARY-HANDOFF.md §1's
@@ -66,6 +73,7 @@ export async function GET(request: Request) {
     if (view === "list") return json({ items: await listLibrary(db()) });
 
     if (view === "download" || view === "downloads") {
+      if (!(await isSignedIn())) return json({ error: "Sign in to download files." }, 401);
       const run = params.get("run");
       const q = params.get("q");
       if (!validKey(run, q)) return json({ error: "bad run or question id" }, 400);
@@ -136,6 +144,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (!(await isSignedIn())) return json({ error: "Sign in to use Discuss." }, 401);
   try {
     return await chat(request, db);
   } catch (error) {

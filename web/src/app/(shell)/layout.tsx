@@ -1,7 +1,13 @@
 import { AppShell } from "@/components/shell/AppShell";
+import { isSignedIn } from "@/lib/session";
+import { SessionProvider } from "@/lib/session-context";
 
-export default function ShellLayout({
+export default async function ShellLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  return <AppShell>{children}</AppShell>;
+  return (
+    <SessionProvider signedIn={await isSignedIn()}>
+      <AppShell>{children}</AppShell>
+    </SessionProvider>
+  );
 }

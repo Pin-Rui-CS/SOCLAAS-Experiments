@@ -6,6 +6,7 @@ import type { DiagnosticsSummary, FileKey, ForecastDetail, LiveQuestion, RunEntr
 import { Markdown } from "./Markdown";
 import { SeriesTable, runColor } from "./DistributionCharts";
 import { downloadHref } from "./DownloadMenu";
+import { useSignedIn } from "@/lib/session-context";
 import { DiagnosticsPanel } from "./Diagnostics";
 import { TracePanel } from "./trace/TracePanel";
 import { ValueView, formatDate, formatNumber, pct } from "./Value";
@@ -435,6 +436,7 @@ const FILE_TABS: { key: FileKey; label: string }[] = [
 
 function FilesPanel({ runId, questionId }: { runId: string; questionId: number }) {
   const [file, setFile] = useState<FileKey>("research");
+  const signedIn = useSignedIn();
   const [texts, setTexts] = useState<Partial<Record<FileKey, string | null>>>({});
   const [errors, setErrors] = useState<Partial<Record<FileKey, string>>>({});
 
@@ -471,7 +473,7 @@ function FilesPanel({ runId, questionId }: { runId: string; questionId: number }
             {label}
           </button>
         ))}
-        {text != null && (
+        {text != null && signedIn && (
           <a href={downloadHref(runId, questionId, file)} download style={{ marginLeft: "auto", fontSize: 12.5, color: "var(--accent)" }}>
             Download {file}.md
           </a>

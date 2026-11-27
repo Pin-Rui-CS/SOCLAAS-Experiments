@@ -25,6 +25,7 @@ import type {
 } from "../types";
 import { SeriesTable, runColor } from "./DistributionCharts";
 import { downloadHref } from "./DownloadMenu";
+import { useSignedIn } from "@/lib/session-context";
 import { Markdown } from "./Markdown";
 import { ValueView, formatDate, formatNumber } from "./Value";
 import { Collapsible, Faint, Field, Muted, Notice, RunDot, Tag, buttonStyle, cellStyle, numStyle } from "./ui";
@@ -976,6 +977,7 @@ function FilesInspectorBody({
   initialFile?: FileKey;
 }) {
   const [file, setFile] = useState<FileKey>(initialFile);
+  const signedIn = useSignedIn();
   const [texts, setTexts] = useState<Partial<Record<FileKey, string | null>>>({});
   const [errors, setErrors] = useState<Partial<Record<FileKey, string>>>({});
 
@@ -1004,7 +1006,7 @@ function FilesInspectorBody({
             {label}
           </button>
         ))}
-        {text != null && (
+        {text != null && signedIn && (
           <a
             href={downloadHref(runId, questionId, file)}
             download

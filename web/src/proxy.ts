@@ -1,8 +1,29 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth";
 
+/*
+ * What a visitor WITHOUT the password may reach: read-only GETs that cost
+ * nothing per request. Everything else stays gated.
+ *
+ * The library API is let through as a whole, but only for GET, and its
+ * handler re-checks the session for the views that are not free to give
+ * away (downloads) — see src/projects/library/server/handler.ts. Its POST, the
+ * Discuss chat, is an LLM call and never passes this gate without a session.
+ *
+ * Deleting the library project means deleting its two lines here too.
+ */
+const PUBLIC_PAGES = new Set(["/", "/p/library"]);
+const PUBLIC_READ_APIS = new Set(["/api/projects/library"]);
+
+function isPublicRead(request: NextRequest): boolean {
+  if (request.method !== "GET" && request.method !== "HEAD") return false;
+  const { pathname } = request.nextUrl;
+  return PUBLIC_PAGES.has(pathname) || PUBLIC_READ_APIS.has(pathname);
+}
+
 /**
- * Gate every page and API route behind the shared password.
+ * Gate every page and API route behind the shared password, except the
+ * read-only views listed above.
  *
  * This exists because the gateway bills every request to a personal key. An
  * unprotected public URL is someone else spending your daily quota.
@@ -22,7 +43,7 @@ export async function proxy(request: NextRequest) {
   }
 
   const token = request.cookies.get(SESSION_COOKIE)?.value;
-  if (await verifySessionToken(token, secret)) {
+  if ((await verifySessionToken(token, secret)) || isPublicRead(request)) {
     const response = NextResponse.next();
     /*
      * Safety net, not the primary control.
@@ -34,6 +55,9 @@ export async function proxy(request: NextRequest) {
      * forgotten: a page Next considers static is sent with
      * `s-maxage=31536000`, a year of SHARED-cache lifetime that a CDN will
      * serve to anyone, signed in or not.
+     *
+     * Public pages need it just as much: they render differently for a
+     * signed-in viewer, so a shared cache must never hold either version.
      */
     response.headers.set("Cache-Control", "private, no-store, must-revalidate");
     return response;
