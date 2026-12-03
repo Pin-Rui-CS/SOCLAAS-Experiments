@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth";
+import { PUBLIC_PROJECTS } from "@/lib/public-projects";
 
 /*
  * What a visitor WITHOUT the password may reach: read-only GETs that cost
@@ -10,9 +11,11 @@ import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth";
  * away (downloads) — see src/projects/library/server/handler.ts. Its POST, the
  * Discuss chat, is an LLM call and never passes this gate without a session.
  *
- * Deleting the library project means deleting its two lines here too.
+ * Which project pages are public is decided in src/lib/public-projects.ts, so
+ * the sidebar's lock marks always agree with this gate. Deleting the library
+ * project means deleting it there and its API line here.
  */
-const PUBLIC_PAGES = new Set(["/", "/p/library"]);
+const PUBLIC_PAGES = new Set(["/", ...PUBLIC_PROJECTS.map((slug) => `/p/${slug}`)]);
 const PUBLIC_READ_APIS = new Set(["/api/projects/library"]);
 
 function isPublicRead(request: NextRequest): boolean {
@@ -68,8 +71,26 @@ export async function proxy(request: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  const login = new URL("/login", request.url);
   const { pathname, search } = request.nextUrl;
+
+  /*
+   * A gated project page is answered with its lock screen, in place.
+   *
+   * A rewrite rather than a redirect: the URL stays /p/<slug> and the page
+   * keeps the site's sidebar, so a visitor without the password can still
+   * walk over to the public projects instead of hitting a dead-end login
+   * page. Nothing of the project is rendered — the rewrite target is a
+   * separate route that knows only the project's name — and signing in there
+   * refreshes this same URL, which then passes the check above.
+   */
+  const project = /^\/p\/([^/]+)\/?$/.exec(pathname);
+  if (project && (request.method === "GET" || request.method === "HEAD")) {
+    const locked = NextResponse.rewrite(new URL(`/locked/${project[1]}`, request.url));
+    locked.headers.set("Cache-Control", "private, no-store, must-revalidate");
+    return locked;
+  }
+
+  const login = new URL("/login", request.url);
   if (pathname !== "/") login.searchParams.set("next", pathname + search);
 
   const redirect = NextResponse.redirect(login);

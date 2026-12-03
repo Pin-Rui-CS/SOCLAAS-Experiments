@@ -1,7 +1,10 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { BrowseInstead, PasswordForm } from "@/components/auth/PasswordForm";
+import { BROWSE_SLUG } from "@/lib/public-projects";
+import { getProject } from "@/projects/registry";
 
 export default function LoginPage() {
   return (
@@ -11,110 +14,51 @@ export default function LoginPage() {
   );
 }
 
+/** Only same-origin paths, so ?next= can't be used as an open redirect. */
+function safeNext(next: string | null): string {
+  return next?.startsWith("/") && !next.startsWith("//") ? next : "/";
+}
+
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const next = safeNext(searchParams.get("next"));
 
-  async function onSubmit(event: React.FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError(null);
-
-    try {
-      const response = await fetch("/api/auth", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
-      });
-
-      if (!response.ok) {
-        const body = (await response.json().catch(() => ({}))) as {
-          error?: string;
-        };
-        setError(body.error ?? "Sign in failed.");
-        setBusy(false);
-        return;
-      }
-
-      const next = searchParams.get("next");
-      // Only allow same-origin paths, so ?next= can't be used as an open redirect.
-      router.replace(next?.startsWith("/") && !next.startsWith("//") ? next : "/");
-      router.refresh();
-    } catch {
-      setError("Could not reach the server.");
-      setBusy(false);
-    }
-  }
+  // Say what the visitor was actually trying to open, when we can tell.
+  const target = getProject(/^\/p\/([^/?]+)/.exec(next)?.[1] ?? "");
+  const browse = getProject(BROWSE_SLUG);
+  const goingToBrowse = target?.slug === BROWSE_SLUG;
 
   return (
     <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24 }}>
-      <form
-        onSubmit={onSubmit}
+      <div
         style={{
           width: "100%",
-          maxWidth: 340,
+          maxWidth: 360,
           border: "1px solid var(--border)",
           borderRadius: 12,
           padding: 24,
           background: "var(--bg-raised)",
         }}
       >
-        <h1 style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>SoCLaaS Experiments</h1>
-        <p style={{ color: "var(--text-muted)", fontSize: 13, marginTop: 6 }}>
-          The Forecast Library is open to read. Everything that spends a personal
-          API quota — the chats, downloads — needs the password.
+        <h1 style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>Sign in</h1>
+        <p style={{ color: "var(--text-muted)", fontSize: 13, margin: "6px 0 20px" }}>
+          {target && !goingToBrowse
+            ? `${target.name} runs on a personal API quota, so it needs the password.`
+            : "The password unlocks everything that spends a personal API quota: the other projects, and the library's Discuss and downloads."}
         </p>
 
-        <label
-          htmlFor="password"
-          style={{ display: "block", fontSize: 13, marginTop: 20, marginBottom: 6 }}
-        >
-          Password
-        </label>
-        <input
-          id="password"
-          type="password"
-          autoFocus
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          style={{
-            width: "100%",
-            padding: "9px 11px",
-            borderRadius: "var(--radius)",
-            border: "1px solid var(--border-strong)",
-            background: "var(--bg)",
+        <PasswordForm
+          onSuccess={() => {
+            router.replace(next);
+            router.refresh();
           }}
         />
 
-        {error && (
-          <p style={{ color: "var(--danger)", fontSize: 13, marginTop: 12, marginBottom: 0 }}>
-            {error}
-          </p>
+        {browse && (
+          <BrowseInstead libraryName={browse.name} libraryHref={`/p/${browse.slug}`} />
         )}
-
-        <button
-          type="submit"
-          disabled={busy || password.length === 0}
-          style={{
-            width: "100%",
-            marginTop: 18,
-            padding: "9px 12px",
-            borderRadius: "var(--radius)",
-            border: "none",
-            background: busy ? "var(--border-strong)" : "var(--accent)",
-            color: "var(--accent-fg)",
-            fontWeight: 550,
-            cursor: busy || !password ? "default" : "pointer",
-            opacity: !busy && password.length === 0 ? 0.5 : 1,
-          }}
-        >
-          {busy ? "Checking…" : "Sign in"}
-        </button>
-      </form>
+      </div>
     </div>
   );
 }

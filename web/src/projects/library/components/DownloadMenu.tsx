@@ -81,7 +81,7 @@ export function DownloadMenu({ runId, questionId }: { runId: string; questionId:
             right: 0,
             top: "calc(100% + 6px)",
             zIndex: 20,
-            width: 290,
+            width: "min(290px, calc(100vw - 32px))",
             background: "var(--bg-raised)",
             border: "1px solid var(--border)",
             borderRadius: "var(--radius)",

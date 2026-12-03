@@ -36,6 +36,7 @@ export function ForecastList({
   onSelect,
   collapsed,
   onToggleCollapse,
+  narrow,
   pendingLookups,
   lookupError,
   error,
@@ -45,6 +46,14 @@ export function ForecastList({
   onSelect: (key: string) => void;
   collapsed: boolean;
   onToggleCollapse: () => void;
+  /**
+   * Phone layout, where the list is the whole screen and there is nothing to
+   * collapse it beside. Only that decision is made here; how the header looks
+   * on a phone (filters folded, no collapse button, 16px fields) is the
+   * stylesheet's job in LibraryView, so it is right from the first paint
+   * rather than after a script has measured the screen.
+   */
+  narrow: boolean;
   pendingLookups: number;
   lookupError: string | null;
   error: string | null;
@@ -53,6 +62,7 @@ export function ForecastList({
   const [type, setType] = useState("");
   const [competition, setCompetition] = useState("");
   const [submittedOnly, setSubmittedOnly] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const competitions = useMemo(() => {
     const seen = new Map<string, string>();
@@ -84,8 +94,9 @@ export function ForecastList({
   }, [items, search, type, competition, submittedOnly]);
 
   const filtered = !!(search || type || competition || submittedOnly);
+  const activeFilters = [type, competition, submittedOnly].filter(Boolean).length;
 
-  if (collapsed) {
+  if (collapsed && !narrow) {
     return (
       <aside className="lib-list lib-list-collapsed" aria-label="Forecast list (collapsed)">
         <button
@@ -137,17 +148,40 @@ export function ForecastList({
           </span>
         </div>
 
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search title, Q ID, or post ID…"
-          aria-label="Search forecasts"
-          style={control}
-        />
+        <div style={{ display: "flex", gap: 6 }}>
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search title, Q ID, or post ID…"
+            aria-label="Search forecasts"
+            className="lib-field"
+            style={{ ...control, flex: 1, minWidth: 0 }}
+          />
+          <button
+              type="button"
+              onClick={() => setFiltersOpen((v) => !v)}
+              aria-expanded={filtersOpen}
+              aria-controls="lib-filters"
+              className="lib-filters-toggle"
+              style={{
+                flexShrink: 0,
+                padding: "0 12px",
+                borderRadius: 6,
+                border: `1px solid ${activeFilters ? "var(--accent)" : "var(--border)"}`,
+                background: filtersOpen ? "var(--bg-active)" : "var(--bg)",
+                color: activeFilters ? "var(--accent)" : "var(--text-muted)",
+                fontSize: 14,
+                cursor: "pointer",
+              }}
+            >
+              Filters{activeFilters ? ` (${activeFilters})` : ""} {filtersOpen ? "▴" : "▾"}
+          </button>
+        </div>
 
+        <div id="lib-filters" className="lib-filters" data-open={filtersOpen}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-          <select value={type} onChange={(e) => setType(e.target.value)} aria-label="Question type" style={control}>
+          <select value={type} onChange={(e) => setType(e.target.value)} aria-label="Question type" className="lib-field" style={control}>
             <option value="">All types</option>
             {Object.keys(TYPE_LABELS)
               .filter((t) => types.includes(t))
@@ -161,6 +195,7 @@ export function ForecastList({
             value={competition}
             onChange={(e) => setCompetition(e.target.value)}
             aria-label="Competition"
+            className="lib-field"
             style={control}
           >
             <option value="">All cups</option>
@@ -173,7 +208,7 @@ export function ForecastList({
           </select>
         </div>
 
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 11.5, color: "var(--text-muted)" }}>
+        <div className="lib-filters-meta" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 11.5, color: "var(--text-muted)" }}>
           <label style={{ display: "flex", gap: 5, alignItems: "center", cursor: "pointer" }}>
             <input type="checkbox" checked={submittedOnly} onChange={(e) => setSubmittedOnly(e.target.checked)} />
             Submitted only
@@ -184,6 +219,7 @@ export function ForecastList({
               Cup sync offline
             </span>
           )}
+        </div>
         </div>
       </div>
 

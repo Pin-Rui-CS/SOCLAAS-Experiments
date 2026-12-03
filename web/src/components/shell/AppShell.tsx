@@ -1,82 +1,58 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { SidebarContent } from "./Sidebar";
+import { SIDEBAR_COOKIE } from "./sidebar-cookie";
 
-/*
- * Desktop collapse, remembered per browser. An external store rather than
- * effect-set state: the server renders expanded, the client reads storage, and
- * React reconciles the two without a hydration mismatch. The in-memory value
- * keeps the toggle working when storage is blocked.
+/**
+ * Remember the desktop collapse in a cookie, not localStorage: the server
+ * reads it (see the (shell) layout), so the very first paint already has the
+ * right width instead of rendering expanded and then animating shut.
  */
-const COLLAPSE_KEY = "soclaas.sidebar.collapsed";
-const collapseListeners = new Set<() => void>();
-let collapsedInMemory = false;
-
-function readCollapsed(): boolean {
-  try {
-    return localStorage.getItem(COLLAPSE_KEY) === "1";
-  } catch {
-    return collapsedInMemory;
-  }
-}
-
-function writeCollapsed(value: boolean) {
-  collapsedInMemory = value;
-  try {
-    localStorage.setItem(COLLAPSE_KEY, value ? "1" : "0");
-  } catch {
-    // storage blocked: the in-memory value still applies for this page
-  }
-  collapseListeners.forEach((listener) => listener());
-}
-
-function subscribeCollapsed(listener: () => void) {
-  collapseListeners.add(listener);
-  // Another tab toggling it keeps this one in step.
-  const onStorage = (e: StorageEvent) => e.key === COLLAPSE_KEY && listener();
-  window.addEventListener("storage", onStorage);
-  return () => {
-    collapseListeners.delete(listener);
-    window.removeEventListener("storage", onStorage);
-  };
-}
-
-const RAIL_W = 48;
-
-/** Toggle, then hand focus to the button that replaces the one just pressed. */
-function toggleSidebar(collapse: boolean) {
-  writeCollapsed(collapse);
-  requestAnimationFrame(() =>
-    document.getElementById(collapse ? "sidebar-expand" : "sidebar-collapse")?.focus(),
-  );
+function writeCollapsedCookie(value: boolean) {
+  document.cookie = `${SIDEBAR_COOKIE}=${value ? "1" : "0"}; path=/; max-age=31536000; samesite=lax`;
 }
 
 /**
  * Fixed left rail on desktop — collapsible to a thin strip — and an
  * off-canvas drawer under 768px.
  *
+ * Which of the two applies is decided by the stylesheet (`.shell-*` in
+ * globals.css), never by JavaScript. A media query is resolved before the
+ * first paint; a JS width check only after hydration, so a phone would first
+ * get the desktop layout and then watch the sidebar slide away.
+ *
  * The shell knows nothing about any project beyond what the registry exposes;
  * it renders whatever the route puts in `children`.
  */
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({
+  children,
+  initialCollapsed,
+}: {
+  children: React.ReactNode;
+  initialCollapsed: boolean;
+}) {
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [isNarrow, setIsNarrow] = useState(false);
+  const [collapsed, setCollapsed] = useState(initialCollapsed);
   const pathname = usePathname();
-  const collapsed = useSyncExternalStore(subscribeCollapsed, readCollapsed, () => false);
-  const railed = collapsed && !isNarrow;
 
-  useEffect(() => {
-    const query = window.matchMedia("(max-width: 767px)");
-    const sync = () => setIsNarrow(query.matches);
-    sync();
-    query.addEventListener("change", sync);
-    return () => query.removeEventListener("change", sync);
-  }, []);
+  /** Toggle, then hand focus to the button that replaces the one just pressed. */
+  const toggleSidebar = (collapse: boolean) => {
+    setCollapsed(collapse);
+    writeCollapsedCookie(collapse);
+    requestAnimationFrame(() =>
+      document.getElementById(collapse ? "sidebar-expand" : "sidebar-collapse")?.focus(),
+    );
+  };
 
-  // Navigating should never leave the drawer covering the page.
-  useEffect(() => setDrawerOpen(false), [pathname]);
+  // Navigating should never leave the drawer covering the page. Adjusted
+  // during render, not in an effect, so the new page never paints under it.
+  const [drawerPath, setDrawerPath] = useState(pathname);
+  if (drawerPath !== pathname) {
+    setDrawerPath(pathname);
+    setDrawerOpen(false);
+  }
 
   // Escape closes the drawer, as any overlay should.
   useEffect(() => {
@@ -86,66 +62,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [drawerOpen]);
 
-  const sidebarVisible = !isNarrow || drawerOpen;
-
   return (
-    <div style={{ display: "flex", height: "100vh", overflow: "hidden" }}>
-      {isNarrow && drawerOpen && (
-        <div
-          onClick={() => setDrawerOpen(false)}
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(0,0,0,0.45)",
-            zIndex: 40,
-          }}
-        />
-      )}
+    <div className="shell">
+      <div
+        className="shell-backdrop"
+        data-open={drawerOpen}
+        onClick={() => setDrawerOpen(false)}
+      />
 
-      <aside
-        style={{
-          width: railed ? RAIL_W : "var(--sidebar-w)",
-          flexShrink: 0,
-          background: "var(--bg-subtle)",
-          borderRight: "1px solid var(--border)",
-          overflow: "hidden",
-          transition: isNarrow ? undefined : "width 160ms ease",
-          ...(isNarrow
-            ? {
-                position: "fixed",
-                insetBlock: 0,
-                left: 0,
-                zIndex: 50,
-                transform: drawerOpen ? "translateX(0)" : "translateX(-100%)",
-                transition: "transform 160ms ease",
-              }
-            : {}),
-          ...(sidebarVisible || isNarrow ? {} : { display: "none" }),
-        }}
-      >
-        {railed && (
-          <div style={{ padding: "14px 0", display: "flex", justifyContent: "center" }}>
-            <button
-              type="button"
-              id="sidebar-expand"
-              onClick={() => toggleSidebar(false)}
-              aria-label="Expand sidebar"
-              aria-expanded={false}
-              title="Expand sidebar"
-              style={railButton}
-            >
-              »
-            </button>
-          </div>
-        )}
+      <aside className="shell-aside" data-collapsed={collapsed} data-open={drawerOpen}>
+        <div className="shell-rail">
+          <button
+            type="button"
+            id="sidebar-expand"
+            onClick={() => toggleSidebar(false)}
+            aria-label="Expand sidebar"
+            aria-expanded={false}
+            title="Expand sidebar"
+            style={railButton}
+          >
+            »
+          </button>
+        </div>
         {/*
          * Hidden, not unmounted, while collapsed: the budget chip keeps its
          * polling and cached figures instead of starting over on every toggle.
          */}
-        <div style={{ height: "100%", width: "var(--sidebar-w)", display: railed ? "none" : "block" }}>
+        <div className="shell-sidebar-content">
           <SidebarContent
             onNavigate={() => setDrawerOpen(false)}
-            onCollapse={isNarrow ? undefined : () => toggleSidebar(true)}
+            onCollapse={() => toggleSidebar(true)}
           />
         </div>
       </aside>
@@ -159,30 +105,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           overflow: "hidden",
         }}
       >
-        {isNarrow && (
-          <div
+        <div className="shell-topbar">
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            aria-label="Open project menu"
+            aria-expanded={drawerOpen}
             style={{
-              padding: "8px 12px",
-              borderBottom: "1px solid var(--border)",
-              flexShrink: 0,
+              background: "var(--bg-raised)",
+              border: "1px solid var(--border)",
+              borderRadius: "var(--radius)",
+              padding: "6px 10px",
+              cursor: "pointer",
             }}
           >
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              aria-label="Open project menu"
-              style={{
-                background: "var(--bg-raised)",
-                border: "1px solid var(--border)",
-                borderRadius: "var(--radius)",
-                padding: "6px 10px",
-                cursor: "pointer",
-              }}
-            >
-              ☰ Projects
-            </button>
-          </div>
-        )}
+            ☰ Projects
+          </button>
+        </div>
 
         <main style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>{children}</main>
       </div>

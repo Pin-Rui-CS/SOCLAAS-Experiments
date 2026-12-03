@@ -5,6 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { projects, type ProjectStatus } from "@/projects/registry";
 import { useSignedIn } from "@/lib/session-context";
+import { isPublicProject } from "@/lib/public-projects";
+import { LockIcon } from "@/components/auth/PasswordForm";
 
 const GROUPS: { status: ProjectStatus; label: string }[] = [
   { status: "live", label: "Projects" },
@@ -109,6 +111,9 @@ export function SidebarContent({
                   const href = `/p/${project.slug}`;
                   const active = pathname === href;
                   const hint = STATUS_HINT[project.status];
+                  // Told before the click, not after: a visitor sees which
+                  // projects open without the password.
+                  const locked = !signedIn && !isPublicProject(project.slug);
 
                   return (
                     <li key={project.slug}>
@@ -137,6 +142,15 @@ export function SidebarContent({
                         >
                           {project.name}
                         </span>
+                        {locked && (
+                          <span
+                            title="Needs the password"
+                            style={{ color: "var(--text-faint)", display: "inline-flex" }}
+                          >
+                            <LockIcon />
+                            <span className="sr-only">(needs the password)</span>
+                          </span>
+                        )}
                         {hint && (
                           <span
                             style={{

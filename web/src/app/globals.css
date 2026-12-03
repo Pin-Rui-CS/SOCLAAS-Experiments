@@ -96,3 +96,96 @@ select {
 pre {
   overflow-x: auto;
 }
+
+/* Read by screen readers, invisible on screen. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/*
+ * App shell: sidebar beside the page on desktop, an off-canvas drawer on
+ * phones. Decided here, by media query, so the first paint is already the
+ * right layout. No script reads this breakpoint.
+ */
+.shell {
+  display: flex;
+  height: 100vh;
+  /* Phones: the visible height, not the height behind the address bar. */
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.shell-aside {
+  width: var(--sidebar-w);
+  flex-shrink: 0;
+  background: var(--bg-subtle);
+  border-right: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.shell-sidebar-content {
+  height: 100%;
+  width: var(--sidebar-w);
+}
+
+.shell-rail,
+.shell-topbar,
+.shell-backdrop {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .shell-aside {
+    transition: width 160ms ease;
+  }
+  .shell-aside[data-collapsed="true"] {
+    width: 48px;
+  }
+  .shell-aside[data-collapsed="true"] .shell-rail {
+    display: flex;
+    justify-content: center;
+    padding: 14px 0;
+  }
+  .shell-aside[data-collapsed="true"] .shell-sidebar-content {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .shell-aside {
+    position: fixed;
+    inset-block: 0;
+    left: 0;
+    z-index: 50;
+    transform: translateX(-100%);
+    transition: transform 160ms ease;
+  }
+  .shell-aside[data-open="true"] {
+    transform: translateX(0);
+  }
+  /* Collapsing is a desktop idea; the drawer is always full width. */
+  #sidebar-collapse {
+    display: none !important;
+  }
+  .shell-topbar {
+    display: block;
+    flex-shrink: 0;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .shell-backdrop[data-open="true"] {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgba(0, 0, 0, 0.45);
+  }
+}
